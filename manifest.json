@@ -14,12 +14,15 @@
     "clipboardWrite",
     "activeTab",
     "scripting",
-    "tabs",
-    "system.display"
+    "sidePanel",
+    "tabs"
   ],
   "host_permissions": [
     "<all_urls>"
   ],
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
   "action": {
     "default_title": "Tester Notepad (Alt+L to toggle floating notepad)",
     "default_icon": {
