@@ -1,5 +1,5 @@
 // Tester Notepad - Background Service Worker
-// Manages initial data seeding, commands, tab messaging, and unified drawer invocation
+// Manages initial data seeding, commands, and tab messaging
 
 const DEFAULT_SERVERS = [
   {
@@ -71,32 +71,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 });
 
-// Active Side Panel Port Tracker (windowId -> port)
-const activeSidePanelWindows = new Map();
-
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === "tester-notepad-sidepanel") {
-    let boundWindowId = null;
-    port.onMessage.addListener((msg) => {
-      if (msg?.type === "SIDEPANEL_MOUNTED" && msg.windowId) {
-        boundWindowId = msg.windowId;
-        activeSidePanelWindows.set(boundWindowId, port);
-      }
-    });
-    port.onDisconnect.addListener(() => {
-      if (boundWindowId) {
-        activeSidePanelWindows.delete(boundWindowId);
-      }
-    });
-  }
-});
-
 /**
- * Unified Drawer & Side Panel Toggle
- * - On chrome://newtab & internal browser pages: opens/toggles the native Chrome Side Panel docked on the right side.
- * - On normal web pages: toggles the in-page floating drawer pinned to the right (right: 0), floating above page without shifting layout.
- * - Zero new tabs created.
- * - Zero detached popup windows.
+ * Toggle In-Page Floating Drawer on Active Web Tab
+ * Pinned to the right (right: 0), floating on top of page layer without shifting layout.
  */
 async function toggleTabDrawer(tab) {
   if (!tab?.id) {
@@ -105,41 +82,23 @@ async function toggleTabDrawer(tab) {
   }
   if (!tab?.id) return;
 
-  const isInternalPage =
+  // Don't inject on internal restricted browser pages
+  if (
     !tab.url ||
     tab.url.startsWith("chrome://") ||
     tab.url.startsWith("edge://") ||
     tab.url.startsWith("about:") ||
-    tab.url.startsWith("chrome-extension://");
-
-  if (isInternalPage) {
-    // Restricted Chrome Dashboard / Internal Page:
-    // Open native Side Panel docked right beside the dashboard
-    if (chrome.sidePanel && chrome.sidePanel.open) {
-      try {
-        const existingPort = activeSidePanelWindows.get(tab.windowId);
-        if (existingPort) {
-          existingPort.postMessage({ action: "CLOSE_PANEL" });
-          if (chrome.sidePanel.close) {
-            await chrome.sidePanel.close({ windowId: tab.windowId });
-          }
-          activeSidePanelWindows.delete(tab.windowId);
-        } else {
-          await chrome.sidePanel.open({ windowId: tab.windowId });
-        }
-      } catch (err) {
-        console.error("[Tester Notepad] Error toggling side panel on internal page:", err);
-      }
-    }
+    tab.url.startsWith("chrome-extension://")
+  ) {
     return;
   }
 
-  // Normal Web Page: Dispatch TOGGLE_DRAWER to in-page content script
+  // Dispatch TOGGLE_DRAWER to in-page content script
   try {
     const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
     if (res?.status === "OK") return;
   } catch (err) {
-    // Content script not ready on this tab yet, dynamically inject
+    // Dynamically inject if not ready
     try {
       await chrome.scripting.insertCSS({
         target: { tabId: tab.id },
@@ -155,32 +114,12 @@ async function toggleTabDrawer(tab) {
         } catch (_) {}
       }, 100);
     } catch (injectErr) {
-      console.warn("[Tester Notepad] Dynamic injection failed, fallback to side panel:", injectErr);
-      if (chrome.sidePanel && chrome.sidePanel.open) {
-        try {
-          await chrome.sidePanel.open({ windowId: tab.windowId });
-        } catch (_) {}
-      }
+      console.warn("[Tester Notepad] Injection failed on tab:", tab.id, injectErr);
     }
   }
 }
 
-// 1. When extension icon in Chrome toolbar is clicked -> Toggle right drawer
-chrome.action.onClicked.addListener(async (tab) => {
-  await toggleTabDrawer(tab);
-});
-
-// 2. When keyboard shortcut (Alt+L) is triggered -> Toggle right drawer
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command === "toggle_drawer" || command === "_execute_action") {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab) {
-      await toggleTabDrawer(tab);
-    }
-  }
-});
-
-// 3. Message listener
+// Message listener
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "TOGGLE_DRAWER") {
     toggleTabDrawer(sender?.tab).then(() => sendResponse({ status: "OK" }));
@@ -189,16 +128,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "PING") {
     sendResponse({ status: "PONG" });
     return true;
-  }
-  if (message.action === "OPEN_SIDEPANEL") {
-    const windowId = sender.tab?.windowId;
-    if (windowId && chrome.sidePanel && chrome.sidePanel.open) {
-      chrome.sidePanel.open({ windowId }).then(() => {
-        sendResponse({ status: "OK" });
-      }).catch((e) => {
-        sendResponse({ status: "ERROR", error: e.message });
-      });
-      return true;
-    }
   }
 });
