@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "========================================"
-echo "[*] Tester Notepad - Test Suite"
+echo "[*] Tespad - Test Suite"
 echo "========================================"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,4 +1,4 @@
-# Tester Notepad - Web QA Credential & Floating Layer Workspace
+# Tespad - Web QA Credential & Floating Layer Workspace
 
 > **Browser Extension Manifest V3** dengan desain ultra-minimalis monokrom (hitam, putih, abu-abu) tanpa emoji, dirancang khusus untuk Web Tester / QA Engineer. Ekstensi ini berupa **floating layer** yang melayang di atas browser Chrome (urutan layer: Chrome di bawah, ekstensi di atas) — **tanpa menggeser/menyusutkan (split-screen) jendela Chrome, dan bekerja penuh di Dashboard New Tab maupun halaman web manapun melalui shortcut Alt + L**.
 

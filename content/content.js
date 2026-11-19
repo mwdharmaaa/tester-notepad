@@ -1314,7 +1314,7 @@
         ${
           isIconVisible
             ? `
-          <div class="tn-trigger-btn" id="tn-trigger" title="Tester Notepad (Alt+L)">
+          <div class="tn-trigger-btn" id="tn-trigger" title="Tespad (Alt+L)">
             ${Icons.doc}
             <div class="tn-trigger-badge">${totalCount}</div>
           </div>
@@ -1329,7 +1329,7 @@
             <div class="tn-brand-group">
               <div class="tn-brand-icon">${Icons.doc}</div>
               <div class="tn-brand-text">
-                <span class="tn-brand-title">Tester Notepad</span>
+                <span class="tn-brand-title">Tespad</span>
                 <span class="tn-brand-sub">QA Workspace</span>
               </div>
             </div>

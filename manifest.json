@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Tester Notepad - Web Tester Fast Copy",
+  "name": "Tespad",
   "version": "1.0.0",
   "description": "Floating notepad and credential quick-copy drawer for web testers. Top-tier server codes slot, instant email/pw copy, autofill, and scratchpad.",
   "icons": {
@@ -20,7 +20,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "Tester Notepad (Alt+L to toggle floating notepad)",
+    "default_title": "Tespad (Alt+L to toggle floating notepad)",
     "default_popup": "floating/floating.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -51,7 +51,7 @@
       "suggested_key": {
         "default": "Alt+L"
       },
-      "description": "Toggle Floating Tester Notepad"
+      "description": "Toggle Floating Tespad"
     }
   },
   "web_accessible_resources": [
