@@ -26,6 +26,9 @@ REQUIRED_FILES=(
   "floating/floating.html"
   "floating/floating.css"
   "floating/floating.js"
+  "newtab/newtab.html"
+  "newtab/newtab.css"
+  "newtab/newtab.js"
   "test/test_page.html"
 )
 
@@ -56,6 +59,7 @@ JS_FILES=(
   "popup/popup.js"
   "sidepanel/sidepanel.js"
   "floating/floating.js"
+  "newtab/newtab.js"
 )
 for js in "${JS_FILES[@]}"; do
   if node -c "$js" 2>/dev/null || true; then

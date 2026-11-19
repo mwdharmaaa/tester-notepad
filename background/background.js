@@ -175,6 +175,7 @@ async function ensureInjected(tabId) {
       target: { tabId },
       files: ["content/content.js"]
     });
+    await new Promise((r) => setTimeout(r, 60));
     return true;
   } catch (err) {
     console.warn("[Tester Notepad] Injection failed on tab:", tabId, err);
@@ -188,16 +189,17 @@ async function ensureInjected(tabId) {
  * - Non-blocking floating overlay on top of the web page (zero layout shift).
  * - Tapping anywhere else outside does NOT dismiss or hide the drawer.
  * - Toggled via Alt+L, toolbar icon click, or in-page trigger button.
- * - NEVER creates new tabs. NEVER redirects tabs.
+ * - Works on Chrome Dashboard (New Tab) and every web page.
+ * - NEVER creates new tabs when toggling.
  */
 async function toggleActiveTabDrawer(preferredTab) {
   const tab = await getActiveTab(preferredTab);
   if (!tab?.id) return;
 
-  // 1. If our own extension tab (e.g. test_page.html)
+  // 1. If our own extension tab (e.g. newtab.html or test_page.html)
   if (tab.url && tab.url.startsWith(chrome.runtime.getURL(""))) {
     try {
-      const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
+      const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER", source: "background" });
       if (res?.status === "OK") return;
     } catch (_) {
       // Stale tab lacking the injected script -> reload it so it picks up the latest DOM
@@ -208,13 +210,27 @@ async function toggleActiveTabDrawer(preferredTab) {
   }
 
   // 2. On restricted browser pages where Chrome blocks content scripts (chrome://, etc.)
+  // Switch to an already open dashboard or web tab
   if (isRestrictedUrl(tab.url)) {
+    try {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const targetTab = tabs.find((t) => t.id !== tab.id && !isRestrictedUrl(t.url));
+      if (targetTab?.id) {
+        await chrome.tabs.update(targetTab.id, { active: true });
+        const ready = await ensureInjected(targetTab.id);
+        if (ready) {
+          await chrome.tabs.sendMessage(targetTab.id, { action: "TOGGLE_DRAWER", source: "background" }).catch(() => {});
+        }
+        return;
+      }
+    } catch (_) {}
+
     try {
       await chrome.action.setBadgeText({ tabId: tab.id, text: "WEB" });
       await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#e11d48" });
       await chrome.action.setTitle({
         tabId: tab.id,
-        title: "Tester Notepad: Buka di halaman web (http/https) untuk mengambang di kanan"
+        title: "Tester Notepad: Buka di Dashboard atau halaman web untuk mengambang di kanan"
       });
       setTimeout(() => {
         chrome.action.setBadgeText({ tabId: tab.id, text: "" }).catch(() => {});
@@ -226,14 +242,14 @@ async function toggleActiveTabDrawer(preferredTab) {
   // 3. Normal Web Page (http://, https://, file://)
   const ready = await ensureInjected(tab.id);
   if (ready) {
-    await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" }).catch(() => {});
+    await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER", source: "background" }).catch(() => {});
   }
 }
 
 // 1. Keyboard Shortcut (Alt+L) Trigger -> Toggle in-page drawer on the right
-chrome.commands.onCommand.addListener(async (command) => {
+chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === "toggle_drawer" || command === "_execute_action") {
-    await toggleActiveTabDrawer();
+    await toggleActiveTabDrawer(tab);
   }
 });
 
@@ -245,7 +261,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 // 3. Message Listener
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === "TOGGLE_DRAWER") {
-    toggleActiveTabDrawer().then(() => sendResponse({ status: "OK" }));
+    toggleActiveTabDrawer(sender?.tab).then(() => sendResponse({ status: "OK" }));
     return true;
   }
   if (message.action === "PING") {

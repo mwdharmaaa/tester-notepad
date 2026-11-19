@@ -28,6 +28,9 @@
       "128": "icons/icon128.png"
     }
   },
+  "chrome_url_overrides": {
+    "newtab": "newtab/newtab.html"
+  },
   "background": {
     "service_worker": "background/background.js"
   },
@@ -58,7 +61,8 @@
       "resources": [
         "content/*",
         "icons/*",
-        "test/*"
+        "test/*",
+        "newtab/*"
       ],
       "matches": [
         "<all_urls>"

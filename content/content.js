@@ -202,11 +202,18 @@
     } catch (_) {}
   }
 
+  let lastKeydownToggleTime = 0;
+
   // Background commands (Safely guarded)
   if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
     try {
       chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.action === "TOGGLE_DRAWER") {
+          // If this was already triggered by the in-page keydown handler within 800ms, deduplicate
+          if (Date.now() - lastKeydownToggleTime < 800) {
+            sendResponse({ status: "OK", isOpen: isDrawerOpen, deduplicated: true });
+            return true;
+          }
           toggleDrawer();
           sendResponse({ status: "OK", isOpen: isDrawerOpen });
           return true;
@@ -333,7 +340,7 @@
   let lastToggleTime = 0;
   function toggleDrawer(forceState) {
     const now = Date.now();
-    if (typeof forceState !== "boolean" && now - lastToggleTime < 450) {
+    if (typeof forceState !== "boolean" && now - lastToggleTime < 200) {
       return;
     }
     lastToggleTime = now;
@@ -2071,18 +2078,17 @@
     if (isAlt && isL) {
       e.preventDefault();
       e.stopPropagation();
+      lastKeydownToggleTime = Date.now();
       toggleDrawer();
       return;
     }
   }
 
   window.addEventListener("keydown", handleGlobalKeydown, true);
-  document.addEventListener("keydown", handleGlobalKeydown, true);
 
   if (typeof window !== "undefined") {
     window.__TESTER_NOTEPAD_CLEANUP__ = () => {
       window.removeEventListener("keydown", handleGlobalKeydown, true);
-      document.removeEventListener("keydown", handleGlobalKeydown, true);
       const oldRoot = document.getElementById(ROOT_ID);
       if (oldRoot) {
         try { oldRoot.remove(); } catch (_) {}
