@@ -1,5 +1,5 @@
 // Tester Notepad - Background Service Worker
-// Manages initial data seeding, commands, tab messaging, and right-side floating drawer toggling
+// Manages initial data seeding, commands, and dedicated floating window lifecycle
 
 const DEFAULT_SERVERS = [
   {
@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS = {
 chrome.runtime.onInstalled.addListener(async (details) => {
   console.log("[Tester Notepad] Extension installed/updated:", details.reason);
   const data = await chrome.storage.local.get(["accounts", "scratchpad", "settings", "serverCodes"]);
-  
+
   // Seed Server Codes (Always Top Tier)
   if (!data.serverCodes || !Array.isArray(data.serverCodes) || data.serverCodes.length === 0) {
     await chrome.storage.local.set({ serverCodes: DEFAULT_SERVERS });
@@ -69,212 +69,211 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (!data.settings) {
     await chrome.storage.local.set({ settings: DEFAULT_SETTINGS });
   }
+});
 
-  // Auto-sync open extension tabs and live web pages
-  await syncExtensionTabs();
-  await injectIntoExistingWebTabs();
+// Floating Window ID tracker
+let floatingWindowId = null;
+let activeFloatingPort = null;
+let isToggling = false;
+
+// Track port connection from floating window
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "tester-notepad-floating") {
+    activeFloatingPort = port;
+    port.onMessage.addListener((msg) => {
+      if (msg?.type === "FLOATING_MOUNTED" && msg.windowId) {
+        floatingWindowId = msg.windowId;
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      if (activeFloatingPort === port) {
+        activeFloatingPort = null;
+      }
+    });
+  }
+});
+
+// Track when window is closed by user (via OS close button or window.close)
+chrome.windows.onRemoved.addListener((closedWinId) => {
+  if (closedWinId === floatingWindowId) {
+    floatingWindowId = null;
+    activeFloatingPort = null;
+  }
 });
 
 /**
- * Automatically refresh any stale extension tabs (e.g. test_page.html) so they pick up latest scripts
+ * Calculate optimal bounds for right-side floating window
+ * Pinned to the right side (KANAN) on top of Chrome.
+ * Safe for display resolution (e.g. 1366x768).
  */
-async function syncExtensionTabs() {
+async function computeFloatingBounds() {
+  let screenWidth = 1366;
+  let screenHeight = 768;
+  let workLeft = 0;
+  let workTop = 27;
+
+  // 1. Query display information if available
   try {
-    const extBaseUrl = chrome.runtime.getURL("");
-    const tabs = await chrome.tabs.query({});
-    for (const tab of tabs) {
-      if (tab.url && tab.url.startsWith(extBaseUrl)) {
-        await chrome.tabs.reload(tab.id);
-      }
-    }
-  } catch (_) {}
-}
-
-/**
- * Automatically inject content engine into already open web tabs on extension start/update
- */
-async function injectIntoExistingWebTabs() {
-  try {
-    const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*", "file:///*"] });
-    for (const tab of tabs) {
-      try {
-        await chrome.scripting.insertCSS({
-          target: { tabId: tab.id },
-          files: ["content/content.css"]
-        });
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ["content/content.js"]
-        });
-      } catch (_) {}
-    }
-  } catch (_) {}
-}
-
-// Run initial sync on service worker startup
-syncExtensionTabs();
-injectIntoExistingWebTabs();
-
-/**
- * Robust active tab resolver for MV3 service workers across Wayland/GNOME
- */
-async function getActiveTab(preferredTab) {
-  if (preferredTab?.id) return preferredTab;
-  try {
-    const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (focused?.id) return focused;
-  } catch (_) {}
-  try {
-    const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (current?.id) return current;
-  } catch (_) {}
-  try {
-    const [anyActive] = await chrome.tabs.query({ active: true });
-    if (anyActive?.id) return anyActive;
-  } catch (_) {}
-  return null;
-}
-
-/**
- * Check if a URL cannot have content scripts injected by browser security
- */
-function isRestrictedUrl(url) {
-  if (!url) return true;
-  if (
-    url.startsWith("chrome://") ||
-    url.startsWith("edge://") ||
-    url.startsWith("about:") ||
-    url.startsWith("view-source:") ||
-    url.startsWith("https://chrome.google.com/webstore") ||
-    url.startsWith("https://chromewebstore.google.com")
-  ) {
-    return true;
-  }
-  // Other extensions' internal pages, but NOT our own extension pages
-  if (url.startsWith("chrome-extension://") && !url.startsWith(chrome.runtime.getURL(""))) {
-    return true;
-  }
-  return false;
-}
-
-/**
- * Ensure content script is actively ready on tab
- */
-async function ensureInjected(tabId) {
-  try {
-    const ping = await chrome.tabs.sendMessage(tabId, { action: "PING" });
-    if (ping?.status === "PONG") return true;
-  } catch (_) {}
-
-  try {
-    await chrome.scripting.insertCSS({
-      target: { tabId },
-      files: ["content/content.css"]
-    });
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ["content/content.js"]
-    });
-    await new Promise((r) => setTimeout(r, 60));
-    return true;
-  } catch (err) {
-    console.warn("[Tester Notepad] Injection failed on tab:", tabId, err);
-    return false;
-  }
-}
-
-/**
- * Toggle In-Page Floating Drawer on Active Tab
- * - Strictly pinned to the right side of the screen (KANAN, right: 0).
- * - Non-blocking floating overlay on top of the web page (zero layout shift).
- * - Tapping anywhere else outside does NOT dismiss or hide the drawer.
- * - Toggled via Alt+L, toolbar icon click, or in-page trigger button.
- * - Works on Chrome Dashboard (New Tab) and every web page.
- * - NEVER creates new tabs when toggling.
- */
-async function toggleActiveTabDrawer(preferredTab) {
-  const tab = await getActiveTab(preferredTab);
-  if (!tab?.id) return;
-
-  // 1. If our own extension tab (e.g. newtab.html or test_page.html)
-  if (tab.url && tab.url.startsWith(chrome.runtime.getURL(""))) {
-    try {
-      const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER", source: "background" });
-      if (res?.status === "OK") return;
-    } catch (_) {
-      // Stale tab lacking the injected script -> reload it so it picks up the latest DOM
-      await chrome.tabs.reload(tab.id);
-      return;
-    }
-    return;
-  }
-
-  // 2. If on Chrome native New Tab / start page (chrome://newtab, chrome://new-tab-page, about:blank)
-  // Seamlessly update the CURRENT tab to our authentic dashboard with the right drawer open!
-  if (
-    !tab.url ||
-    tab.url.startsWith("chrome://newtab") ||
-    tab.url.startsWith("chrome://new-tab-page") ||
-    tab.url === "about:blank"
-  ) {
-    try {
-      await chrome.tabs.update(tab.id, {
-        url: chrome.runtime.getURL("newtab/newtab.html?open=1")
-      });
-      return;
-    } catch (_) {}
-  }
-
-  // 3. On other restricted browser internal pages (e.g. chrome://extensions, chrome://settings)
-  // Switch to an existing dashboard or web tab, or update current tab
-  if (isRestrictedUrl(tab.url)) {
-    try {
-      const tabs = await chrome.tabs.query({ currentWindow: true });
-      const targetTab = tabs.find((t) => t.id !== tab.id && !isRestrictedUrl(t.url));
-      if (targetTab?.id) {
-        await chrome.tabs.update(targetTab.id, { active: true });
-        const ready = await ensureInjected(targetTab.id);
-        if (ready) {
-          await chrome.tabs.sendMessage(targetTab.id, { action: "TOGGLE_DRAWER", source: "background" }).catch(() => {});
+    if (chrome.system && chrome.system.display) {
+      const displays = await chrome.system.display.getInfo();
+      if (displays && displays.length > 0) {
+        const primary = displays.find((d) => d.isPrimary) || displays[0];
+        if (primary?.workArea) {
+          screenWidth = primary.workArea.width;
+          screenHeight = primary.workArea.height;
+          workLeft = primary.workArea.left || 0;
+          workTop = primary.workArea.top || 0;
+        } else if (primary?.bounds) {
+          screenWidth = primary.bounds.width;
+          screenHeight = primary.bounds.height;
+          workLeft = primary.bounds.left || 0;
+          workTop = primary.bounds.top || 0;
         }
-        return;
       }
-      // If no other tab exists, navigate current tab to dashboard
-      await chrome.tabs.update(tab.id, {
-        url: chrome.runtime.getURL("newtab/newtab.html?open=1")
-      });
-      return;
-    } catch (_) {}
-    return;
-  }
+    }
+  } catch (_) {}
 
-  // 4. Normal Web Page (http://, https://, file://)
-  const ready = await ensureInjected(tab.id);
-  if (ready) {
-    await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER", source: "background" }).catch(() => {});
+  // 2. Query focused Chrome window bounds
+  try {
+    const curWin = await chrome.windows.getLastFocused();
+    if (curWin && curWin.width && curWin.width > 600) {
+      if (curWin.width < screenWidth) {
+        screenWidth = curWin.width;
+      }
+      if (curWin.left !== undefined && curWin.left > 0) {
+        workLeft = curWin.left;
+      }
+    }
+  } catch (_) {}
+
+  const width = Math.min(390, Math.floor(screenWidth * 0.4));
+  const top = Math.max(workTop + 8, 32);
+  const height = Math.min(680, Math.max(450, screenHeight - (top - workTop) - 16));
+  const left = Math.max(0, workLeft + screenWidth - width - 12);
+
+  return { width, height, left, top };
+}
+
+/**
+ * Toggle Floating Notepad Window
+ * Creates a dedicated minimal popup window that floats ON TOP of Chrome.
+ * - Chrome layer is below, extension layer is on top.
+ * - DOES NOT shrink, squeeze, or shift ("bukan ngegeser") the Chrome page.
+ * - Works 100% reliably on Chrome New Tab (dashboard) and all websites.
+ * - Pure extension UI: no omnibox, no tabs, no address bar ("murni ext").
+ * - Non-blocking to the underlying browser; stays open when clicking outside.
+ * - Closed strictly via Alt+L, clicking the extension icon, or clicking [X].
+ */
+async function toggleFloatingNotepad() {
+  if (isToggling) return;
+  isToggling = true;
+
+  try {
+    // 1. If window is already tracked, close it (Toggle OFF)
+    if (floatingWindowId !== null) {
+      try {
+        const existing = await chrome.windows.get(floatingWindowId);
+        if (existing) {
+          if (activeFloatingPort) {
+            try {
+              activeFloatingPort.postMessage({ action: "CLOSE_WINDOW" });
+            } catch (_) {}
+          }
+          await chrome.windows.remove(floatingWindowId);
+          floatingWindowId = null;
+          activeFloatingPort = null;
+          return;
+        }
+      } catch (_) {
+        floatingWindowId = null;
+        activeFloatingPort = null;
+      }
+    }
+
+    // 2. Search if any open window contains floating.html (in case service worker restarted)
+    try {
+      const allWins = await chrome.windows.getAll({ populate: true });
+      for (const win of allWins) {
+        if (win.type === "popup" && win.tabs) {
+          const hasOurTab = win.tabs.some(
+            (t) => t.url && t.url.includes("floating/floating.html")
+          );
+          if (hasOurTab) {
+            await chrome.windows.remove(win.id);
+            floatingWindowId = null;
+            activeFloatingPort = null;
+            return;
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Toggle ON: Create new floating window positioned on the right side
+    const bounds = await computeFloatingBounds();
+
+    const createdWin = await chrome.windows.create({
+      url: chrome.runtime.getURL("floating/floating.html"),
+      type: "popup",
+      width: bounds.width,
+      height: bounds.height,
+      left: bounds.left,
+      top: bounds.top,
+      focused: true
+    });
+
+    floatingWindowId = createdWin.id;
+
+    // Enforce positioning on Linux Wayland/X11
+    if (createdWin?.id) {
+      setTimeout(async () => {
+        try {
+          await chrome.windows.update(createdWin.id, {
+            left: bounds.left,
+            top: bounds.top,
+            width: bounds.width,
+            height: bounds.height,
+            focused: true
+          });
+        } catch (_) {}
+      }, 50);
+    }
+  } catch (err) {
+    console.error("[Tester Notepad] Error toggling floating window:", err);
+  } finally {
+    setTimeout(() => {
+      isToggling = false;
+    }, 250);
   }
 }
 
-// 1. Keyboard Shortcut (Alt+L) Trigger -> Toggle in-page drawer on the right
-chrome.commands.onCommand.addListener(async (command, tab) => {
+// 1. Keyboard Shortcut (Alt+L) Trigger
+chrome.commands.onCommand.addListener(async (command) => {
   if (command === "toggle_drawer" || command === "_execute_action") {
-    await toggleActiveTabDrawer(tab);
+    await toggleFloatingNotepad();
   }
 });
 
-// 2. Toolbar Icon Click Trigger -> Toggle in-page drawer on the right
-chrome.action.onClicked.addListener(async (tab) => {
-  await toggleActiveTabDrawer(tab);
+// 2. Toolbar Icon Click Trigger
+chrome.action.onClicked.addListener(async () => {
+  await toggleFloatingNotepad();
 });
 
 // 3. Message Listener
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === "TOGGLE_DRAWER") {
-    toggleActiveTabDrawer(sender?.tab).then(() => sendResponse({ status: "OK" }));
+  if (message.action === "TOGGLE_FLOATING_NOTEPAD" || message.action === "TOGGLE_DRAWER") {
+    toggleFloatingNotepad().then(() => sendResponse({ status: "OK" }));
+    return true;
+  }
+  if (message.action === "CLOSE_FLOATING") {
+    if (floatingWindowId !== null) {
+      chrome.windows.remove(floatingWindowId).catch(() => {});
+      floatingWindowId = null;
+    }
+    sendResponse({ status: "OK" });
     return true;
   }
   if (message.action === "PING") {
-    sendResponse({ status: "PONG" });
+    sendResponse({ status: "PONG", floatingWindowId });
     return true;
   }
 });

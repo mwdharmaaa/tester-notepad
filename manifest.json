@@ -14,7 +14,8 @@
     "clipboardWrite",
     "activeTab",
     "scripting",
-    "tabs"
+    "tabs",
+    "system.display"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -27,9 +28,6 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
-  },
-  "chrome_url_overrides": {
-    "newtab": "newtab/newtab.html"
   },
   "background": {
     "service_worker": "background/background.js"

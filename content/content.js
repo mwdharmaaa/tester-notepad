@@ -1656,11 +1656,17 @@
 
   // Event Listeners
   function bindEvents() {
-    // Floating Button Toggle
+    // Floating Button Toggle -> Open dedicated floating window
     const trigger = shadow.getElementById("tn-trigger");
     if (trigger) {
       trigger.addEventListener("click", () => {
-        toggleDrawer();
+        if (hasChromeStorage() && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({ action: "TOGGLE_FLOATING_NOTEPAD" }).catch(() => {
+            toggleDrawer();
+          });
+        } else {
+          toggleDrawer();
+        }
       });
     }
 
@@ -2065,30 +2071,8 @@
     }
   }
 
-  // Global Keyboard Shortcuts (Capture phase to ensure website listeners do not block it)
-  function handleGlobalKeydown(e) {
-    if (!e) return;
-    const isAlt = e.altKey;
-    const isL =
-      e.code === "KeyL" ||
-      e.keyCode === 76 ||
-      e.which === 76 ||
-      (typeof e.key === "string" && e.key.toLowerCase() === "l");
-
-    if (isAlt && isL) {
-      e.preventDefault();
-      e.stopPropagation();
-      lastKeydownToggleTime = Date.now();
-      toggleDrawer();
-      return;
-    }
-  }
-
-  window.addEventListener("keydown", handleGlobalKeydown, true);
-
   if (typeof window !== "undefined") {
     window.__TESTER_NOTEPAD_CLEANUP__ = () => {
-      window.removeEventListener("keydown", handleGlobalKeydown, true);
       const oldRoot = document.getElementById(ROOT_ID);
       if (oldRoot) {
         try { oldRoot.remove(); } catch (_) {}
