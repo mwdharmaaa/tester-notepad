@@ -209,8 +209,24 @@ async function toggleActiveTabDrawer(preferredTab) {
     return;
   }
 
-  // 2. On restricted browser pages where Chrome blocks content scripts (chrome://, etc.)
-  // Switch to an already open dashboard or web tab
+  // 2. If on Chrome native New Tab / start page (chrome://newtab, chrome://new-tab-page, about:blank)
+  // Seamlessly update the CURRENT tab to our authentic dashboard with the right drawer open!
+  if (
+    !tab.url ||
+    tab.url.startsWith("chrome://newtab") ||
+    tab.url.startsWith("chrome://new-tab-page") ||
+    tab.url === "about:blank"
+  ) {
+    try {
+      await chrome.tabs.update(tab.id, {
+        url: chrome.runtime.getURL("newtab/newtab.html?open=1")
+      });
+      return;
+    } catch (_) {}
+  }
+
+  // 3. On other restricted browser internal pages (e.g. chrome://extensions, chrome://settings)
+  // Switch to an existing dashboard or web tab, or update current tab
   if (isRestrictedUrl(tab.url)) {
     try {
       const tabs = await chrome.tabs.query({ currentWindow: true });
@@ -223,23 +239,16 @@ async function toggleActiveTabDrawer(preferredTab) {
         }
         return;
       }
-    } catch (_) {}
-
-    try {
-      await chrome.action.setBadgeText({ tabId: tab.id, text: "WEB" });
-      await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#e11d48" });
-      await chrome.action.setTitle({
-        tabId: tab.id,
-        title: "Tester Notepad: Buka di Dashboard atau halaman web untuk mengambang di kanan"
+      // If no other tab exists, navigate current tab to dashboard
+      await chrome.tabs.update(tab.id, {
+        url: chrome.runtime.getURL("newtab/newtab.html?open=1")
       });
-      setTimeout(() => {
-        chrome.action.setBadgeText({ tabId: tab.id, text: "" }).catch(() => {});
-      }, 3500);
+      return;
     } catch (_) {}
     return;
   }
 
-  // 3. Normal Web Page (http://, https://, file://)
+  // 4. Normal Web Page (http://, https://, file://)
   const ready = await ensureInjected(tab.id);
   if (ready) {
     await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER", source: "background" }).catch(() => {});

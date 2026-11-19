@@ -1,13 +1,13 @@
 /**
  * Chrome New Tab Dashboard Controller
- * Handles Google Search and direct URL navigation for the authentic Chrome dashboard
+ * Handles Google Search, AI suggestions, and direct navigation
  */
 
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("chrome-search-form");
   const input = document.getElementById("search-input");
-  const extLink = document.getElementById("link-chrome-extensions");
   const customizeBtn = document.getElementById("btn-customize-chrome");
+  const aiModeBtn = document.getElementById("btn-ai-mode");
 
   if (form && input) {
     form.addEventListener("submit", (e) => {
@@ -32,21 +32,36 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  if (extLink) {
-    extLink.addEventListener("click", (e) => {
-      e.preventDefault();
-      if (chrome.tabs && chrome.tabs.create) {
-        chrome.tabs.create({ url: "chrome://extensions" });
+  // Suggestion Pills
+  const pills = {
+    "pill-brainstorm": "Brainstorm ideas for ",
+    "pill-learn": "Explain to me like I am 5: ",
+    "pill-write": "Help me write "
+  };
+  for (const [id, prefix] of Object.entries(pills)) {
+    const el = document.getElementById(id);
+    if (el && input) {
+      el.addEventListener("click", () => {
+        input.value = prefix;
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      });
+    }
+  }
+
+  if (aiModeBtn && input) {
+    aiModeBtn.addEventListener("click", () => {
+      const q = input.value.trim();
+      if (q) {
+        window.location.href = "https://www.google.com/search?udm=50&q=" + encodeURIComponent(q);
       } else {
-        window.location.href = "chrome://extensions";
+        window.location.href = "https://gemini.google.com/app?hl=id";
       }
     });
   }
 
   if (customizeBtn) {
     customizeBtn.addEventListener("click", () => {
-      // Toggle the Tester Notepad drawer directly
-      const [tabId] = [null];
       window.dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "l",
