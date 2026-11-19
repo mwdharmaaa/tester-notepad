@@ -507,6 +507,20 @@
       btnClose.addEventListener("click", () => window.close());
     }
 
+    // Dock In-Page Drawer button (attaches directly to rightmost frame edge)
+    const btnDockDrawer = document.getElementById("sp-btn-dock-drawer");
+    if (btnDockDrawer) {
+      btnDockDrawer.addEventListener("click", async () => {
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tab?.id) {
+            await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
+            window.close();
+          }
+        } catch (_) {}
+      });
+    }
+
     // Keyboard shortcut inside floating window: Alt+L or Escape closes the window
     window.addEventListener("keydown", (e) => {
       const isAlt = e.altKey;
