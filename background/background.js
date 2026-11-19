@@ -72,15 +72,46 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 });
 
 /**
- * Toggle In-Page Floating Drawer on Active Web Tab
+ * Helper to resolve the active browser tab across all contexts
+ */
+async function resolveActiveTab(tab) {
+  if (tab?.id) return tab;
+  try {
+    const [lastFocused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (lastFocused?.id && !lastFocused.url?.startsWith("chrome-extension://")) {
+      return lastFocused;
+    }
+  } catch (_) {}
+  try {
+    const [cur] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (cur?.id && !cur.url?.startsWith("chrome-extension://")) {
+      return cur;
+    }
+  } catch (_) {}
+  try {
+    const all = await chrome.tabs.query({ active: true });
+    const found = all.find(
+      (t) =>
+        t.id &&
+        t.url &&
+        !t.url.startsWith("chrome://") &&
+        !t.url.startsWith("edge://") &&
+        !t.url.startsWith("about:") &&
+        !t.url.startsWith("chrome-extension://")
+    );
+    if (found) return found;
+    return all.find((t) => t.id && t.url && !t.url.startsWith("chrome-extension://")) || null;
+  } catch (_) {}
+  return null;
+}
+
+/**
+ * Open In-Page Floating Drawer on Active Web Tab
  * Pinned to the right (right: 0), floating on top of page layer without shifting layout.
  */
-async function toggleTabDrawer(tab) {
-  if (!tab?.id) {
-    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    tab = activeTab;
-  }
-  if (!tab?.id) return;
+async function openTabDrawer(tab) {
+  tab = await resolveActiveTab(tab);
+  if (!tab?.id) return { status: "ERROR", error: "NO_ACTIVE_TAB" };
 
   // Don't inject on internal restricted browser pages
   if (
@@ -90,13 +121,57 @@ async function toggleTabDrawer(tab) {
     tab.url.startsWith("about:") ||
     tab.url.startsWith("chrome-extension://")
   ) {
-    return;
+    return { status: "RESTRICTED", url: tab.url };
+  }
+
+  // 1. Dispatch OPEN_DRAWER to in-page content script
+  try {
+    const res = await chrome.tabs.sendMessage(tab.id, { action: "OPEN_DRAWER" });
+    if (res?.status === "OK") return { status: "OK", isOpen: true };
+  } catch (_) {}
+
+  // 2. Dynamically inject if not ready
+  try {
+    await chrome.scripting.insertCSS({
+      target: { tabId: tab.id },
+      files: ["content/content.css"]
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content/content.js"]
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    const res = await chrome.tabs.sendMessage(tab.id, { action: "OPEN_DRAWER" });
+    return res || { status: "OK", isOpen: true };
+  } catch (injectErr) {
+    console.warn("[Tespad Background] Injection failed on tab:", tab.id, injectErr);
+    return { status: "ERROR", error: injectErr.message };
+  }
+}
+
+/**
+ * Toggle In-Page Floating Drawer on Active Web Tab
+ * Pinned to the right (right: 0), floating on top of page layer without shifting layout.
+ */
+async function toggleTabDrawer(tab) {
+  tab = await resolveActiveTab(tab);
+  if (!tab?.id) return { status: "ERROR", error: "NO_ACTIVE_TAB" };
+
+  // Don't inject on internal restricted browser pages
+  if (
+    !tab.url ||
+    tab.url.startsWith("chrome://") ||
+    tab.url.startsWith("edge://") ||
+    tab.url.startsWith("about:") ||
+    tab.url.startsWith("chrome-extension://")
+  ) {
+    return { status: "RESTRICTED", url: tab.url };
   }
 
   // Dispatch TOGGLE_DRAWER to in-page content script
   try {
     const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
-    if (res?.status === "OK") return;
+    if (res?.status === "OK") return res;
   } catch (err) {
     // Dynamically inject if not ready
     try {
@@ -108,21 +183,26 @@ async function toggleTabDrawer(tab) {
         target: { tabId: tab.id },
         files: ["content/content.js"]
       });
-      setTimeout(async () => {
-        try {
-          await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
-        } catch (_) {}
-      }, 100);
+      await new Promise((r) => setTimeout(r, 80));
+      const res = await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
+      return res || { status: "OK", isOpen: true };
     } catch (injectErr) {
-      console.warn("[Tester Notepad] Injection failed on tab:", tab.id, injectErr);
+      console.warn("[Tespad Background] Injection failed on tab:", tab.id, injectErr);
+      return { status: "ERROR", error: injectErr.message };
     }
   }
 }
 
 // Message listener
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "OPEN_DRAWER") {
+    const targetTab = message.tabId ? { id: message.tabId, url: message.url } : sender?.tab;
+    openTabDrawer(targetTab).then((res) => sendResponse(res || { status: "OK" }));
+    return true;
+  }
   if (message.action === "TOGGLE_DRAWER") {
-    toggleTabDrawer(sender?.tab).then(() => sendResponse({ status: "OK" }));
+    const targetTab = message.tabId ? { id: message.tabId, url: message.url } : sender?.tab;
+    toggleTabDrawer(targetTab).then((res) => sendResponse(res || { status: "OK" }));
     return true;
   }
   if (message.action === "PING") {

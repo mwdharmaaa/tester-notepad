@@ -153,16 +153,77 @@
     }
   }
 
+  // Helper: Find the active web page tab across all modes (action popup or popup window)
+  async function getActiveWebTab() {
+    // 1. Try active tab in last focused window (the browser window the user came from)
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (tab?.id && tab.url && !tab.url.startsWith("chrome-extension://")) {
+        return tab;
+      }
+    } catch (_) {}
+
+    // 2. Try active tab in current window
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id && tab.url && !tab.url.startsWith("chrome-extension://")) {
+        return tab;
+      }
+    } catch (_) {}
+
+    // 3. Search across all active tabs
+    try {
+      const curWin = await chrome.windows.getCurrent();
+      const allTabs = await chrome.tabs.query({ active: true });
+
+      // If floating.html is in its own detached window, prioritize tabs from other windows
+      const otherWinWebTab = allTabs.find(
+        (t) =>
+          t.id &&
+          t.windowId !== curWin.id &&
+          t.url &&
+          !t.url.startsWith("chrome://") &&
+          !t.url.startsWith("edge://") &&
+          !t.url.startsWith("about:") &&
+          !t.url.startsWith("chrome-extension://")
+      );
+      if (otherWinWebTab) return otherWinWebTab;
+
+      // Active tab with any valid web url
+      const anyWebTab = allTabs.find(
+        (t) =>
+          t.id &&
+          t.url &&
+          !t.url.startsWith("chrome://") &&
+          !t.url.startsWith("edge://") &&
+          !t.url.startsWith("about:") &&
+          !t.url.startsWith("chrome-extension://")
+      );
+      if (anyWebTab) return anyWebTab;
+
+      // Fallback: any active tab not an extension page
+      const nonExtTab = allTabs.find((t) => t.id && t.url && !t.url.startsWith("chrome-extension://"));
+      if (nonExtTab) return nonExtTab;
+    } catch (_) {}
+
+    return null;
+  }
+
   // Autofill Active Chrome Tab
   async function autofillTab(account) {
     if (!account) return;
     try {
-      // Find normal browser tab (exclude our floating window)
-      const currentWin = await chrome.windows.getCurrent();
-      const allTabs = await chrome.tabs.query({ active: true });
-      const targetTab = allTabs.find((t) => t.windowId !== currentWin.id && t.url && !t.url.startsWith("chrome://") && !t.url.startsWith("chrome-extension://"));
+      const targetTab = await getActiveWebTab();
 
-      if (!targetTab || !targetTab.id) {
+      if (
+        !targetTab ||
+        !targetTab.id ||
+        !targetTab.url ||
+        targetTab.url.startsWith("chrome://") ||
+        targetTab.url.startsWith("edge://") ||
+        targetTab.url.startsWith("about:") ||
+        targetTab.url.startsWith("chrome-extension://")
+      ) {
         showToast("OPEN A WEB PAGE TO AUTOFILL");
         return;
       }
@@ -512,12 +573,81 @@
     if (btnDockDrawer) {
       btnDockDrawer.addEventListener("click", async () => {
         try {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (tab?.id) {
-            await chrome.tabs.sendMessage(tab.id, { action: "TOGGLE_DRAWER" });
-            window.close();
+          const tab = await getActiveWebTab();
+          if (!tab || !tab.id) {
+            showToast("OPEN A WEB PAGE TO DOCK");
+            return;
           }
-        } catch (_) {}
+
+          if (
+            !tab.url ||
+            tab.url.startsWith("chrome://") ||
+            tab.url.startsWith("edge://") ||
+            tab.url.startsWith("about:") ||
+            tab.url.startsWith("chrome-extension://")
+          ) {
+            showToast("CANNOT DOCK ON BROWSER PAGE");
+            return;
+          }
+
+          let docked = false;
+
+          // Attempt 1: Direct message to in-page content script
+          try {
+            const res = await chrome.tabs.sendMessage(tab.id, { action: "OPEN_DRAWER" });
+            if (res && res.status === "OK") {
+              docked = true;
+            }
+          } catch (_) {
+            // Content script not listening or not injected yet
+          }
+
+          // Attempt 2: Dynamic injection if content script not loaded
+          if (!docked) {
+            try {
+              if (chrome.scripting && chrome.scripting.insertCSS && chrome.scripting.executeScript) {
+                await chrome.scripting.insertCSS({
+                  target: { tabId: tab.id },
+                  files: ["content/content.css"]
+                });
+                await chrome.scripting.executeScript({
+                  target: { tabId: tab.id },
+                  files: ["content/content.js"]
+                });
+                await new Promise((r) => setTimeout(r, 80));
+                const res = await chrome.tabs.sendMessage(tab.id, { action: "OPEN_DRAWER" });
+                if (res && res.status === "OK") {
+                  docked = true;
+                }
+              }
+            } catch (injectErr) {
+              console.warn("[Tespad Floating] Dynamic injection failed:", injectErr);
+            }
+          }
+
+          // Attempt 3: Forward to background service worker as fallback
+          if (!docked) {
+            try {
+              const bgRes = await chrome.runtime.sendMessage({
+                action: "OPEN_DRAWER",
+                tabId: tab.id,
+                url: tab.url
+              });
+              if (bgRes && bgRes.status === "OK") {
+                docked = true;
+              }
+            } catch (_) {}
+          }
+
+          if (docked) {
+            window.close();
+          } else {
+            showToast("FAILED TO DOCK");
+          }
+        } catch (err) {
+          console.error("[Tespad Floating] Dock drawer error:", err);
+          showToast("FAILED TO DOCK");
+        }
       });
     }
 
