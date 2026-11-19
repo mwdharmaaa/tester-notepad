@@ -51,9 +51,10 @@
   let showAddForm = false;
   let showPasswords = {}; // accountId -> boolean
 
-  // Create Root & Shadow
+  // Create Root & Shadow (Enforce maximum z-index & fixed placement directly on host element)
   const rootEl = document.createElement("div");
   rootEl.id = ROOT_ID;
+  rootEl.style.cssText = "position: fixed !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; margin: 0 !important; padding: 0 !important; border: none !important;";
   document.documentElement.appendChild(rootEl);
   const shadow = rootEl.attachShadow({ mode: "open" });
 
@@ -358,6 +359,11 @@
     const trigger = shadow.getElementById("tn-trigger");
     if (drawer) {
       if (isDrawerOpen) {
+        if (!rootEl.parentElement) {
+          document.documentElement.appendChild(rootEl);
+        } else if (rootEl.nextSibling) {
+          rootEl.parentElement.appendChild(rootEl);
+        }
         drawer.classList.add("tn-open");
       } else {
         drawer.classList.remove("tn-open");
@@ -435,8 +441,16 @@
       }
 
       :host {
-        all: initial !important;
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 0 !important;
+        height: 0 !important;
+        z-index: 2147483647 !important;
         pointer-events: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
       }
 
       .tn-theme-dark,
@@ -447,6 +461,7 @@
         left: 0 !important;
         width: 0 !important;
         height: 0 !important;
+        z-index: 2147483647 !important;
       }
 
       /* Floating Button (Pojok Kanan Bawah) */
@@ -465,7 +480,7 @@
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        z-index: 2147483647;
+        z-index: 2147483647 !important;
         color: #ffffff;
         transition: background 0.15s, border-color 0.15s, transform 0.15s;
         user-select: none;
