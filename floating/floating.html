@@ -52,6 +52,9 @@
         <span class="sp-counter" id="sp-server-count">0 SERVERS</span>
       </div>
       <div class="sp-server-input-row">
+        <input type="text" id="sp-server-name-input" placeholder="Server name / label (optional)..." autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="sp-server-input-row">
         <input type="text" id="sp-server-input" placeholder="Paste server code / host / URL..." autocomplete="off" spellcheck="false" />
         <button class="sp-btn sp-btn-add" id="sp-btn-add-server">+ ADD</button>
       </div>
@@ -92,7 +95,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="sp-account-search" placeholder="Filter email / password..." autocomplete="off" spellcheck="false" />
+          <input type="text" id="sp-account-search" placeholder="Filter nama / email / password..." autocomplete="off" spellcheck="false" />
         </div>
         <button class="sp-btn sp-btn-primary" id="sp-btn-open-add-account">+ ADD EMAIL</button>
       </div>
@@ -101,6 +104,10 @@
       <div class="sp-form-card" id="sp-account-form" style="display: none;">
         <div class="sp-form-title" id="sp-form-title">NEW CREDENTIAL</div>
         <input type="hidden" id="sp-form-account-id" value="" />
+        <div class="sp-form-group">
+          <label>NAME / LABEL</label>
+          <input type="text" id="sp-form-name" placeholder="e.g. Admin Staging" autocomplete="off" />
+        </div>
         <div class="sp-form-group">
           <label>EMAIL / USERNAME</label>
           <input type="text" id="sp-form-email" placeholder="e.g. admin@tester.local" autocomplete="off" />

@@ -88,6 +88,7 @@
         if (Array.isArray(data.accounts)) {
           accounts = data.accounts.map((a) => ({
             id: a.id,
+            name: a.name || "",
             email: a.email || a.label || "",
             password: a.password || ""
           }));
@@ -181,6 +182,7 @@
             const raw = changes.accounts.newValue || [];
             accounts = raw.map((a) => ({
               id: a.id,
+              name: a.name || "",
               email: a.email || a.label || "",
               password: a.password || ""
             }));
@@ -797,6 +799,26 @@
       .tn-theme-light .tn-server-code {
         color: #09090b;
       }
+      .tn-server-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 1;
+        min-width: 0;
+      }
+      .tn-server-name {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        text-transform: uppercase;
+        color: #a1a1aa;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tn-theme-light .tn-server-name {
+        color: #52525b;
+      }
 
       /* Divider & Section Label */
       .tn-tier-divider {
@@ -988,6 +1010,22 @@
       }
       .tn-theme-light .tn-card:hover {
         border-color: #d4d4d8;
+      }
+      .tn-card-name {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        text-transform: uppercase;
+        color: #f4f4f5;
+        padding-bottom: 5px;
+        border-bottom: 1px dashed #27272a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tn-theme-light .tn-card-name {
+        color: #09090b;
+        border-bottom-color: #e4e4e7;
       }
 
       /* Field Row */
@@ -1302,7 +1340,7 @@
     const filteredAccounts = accounts.filter((acc) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
-      return acc.email.toLowerCase().includes(q);
+      return (acc.name && acc.name.toLowerCase().includes(q)) || acc.email.toLowerCase().includes(q);
     });
 
     const totalCount = serverCodes.length + accounts.length;
@@ -1394,6 +1432,14 @@
             <input 
               type="text" 
               class="tn-server-input" 
+              id="tn-server-name-input" 
+              placeholder="Server name / label (optional)..." 
+            />
+          </div>
+          <div class="tn-server-input-row">
+            <input 
+              type="text" 
+              class="tn-server-input" 
               id="tn-server-input" 
               placeholder="Paste server code / host / URL..." 
             />
@@ -1409,7 +1455,14 @@
                     .map(
                       (srv) => `
                 <div class="tn-server-item" data-id="${srv.id}">
-                  <span class="tn-server-code" title="${escapeHtml(srv.code)}">${escapeHtml(srv.code)}</span>
+                  <div class="tn-server-info">
+                    ${
+                      srv.name
+                        ? `<span class="tn-server-name" title="${escapeHtml(srv.name)}">${escapeHtml(srv.name)}</span>`
+                        : ""
+                    }
+                    <span class="tn-server-code" title="${escapeHtml(srv.code)}">${escapeHtml(srv.code)}</span>
+                  </div>
                   <div class="tn-field-buttons">
                     <button class="tn-btn-secondary tn-copy-server-btn" data-text="${escapeHtml(srv.code)}">
                       Copy
@@ -1438,7 +1491,7 @@
               type="text" 
               class="tn-search-input" 
               id="tn-search-input" 
-              placeholder="Search email..." 
+              placeholder="Search name / email..." 
               value="${escapeHtml(searchQuery)}"
             />
           </div>
@@ -1452,12 +1505,18 @@
           }
         </div>
 
-        <!-- Inline Add/Edit Form (Email & Password Only) -->
+        <!-- Inline Add/Edit Form (Name, Email & Password) -->
         ${
           showAddForm
             ? `
           <div class="tn-form-container" id="tn-account-form">
             <div class="tn-form-title">${editingAccountId ? "Edit Credential" : "New Credential"}</div>
+            <div class="tn-input-group">
+              <label class="tn-input-label">Name / Label</label>
+              <input type="text" class="tn-text-input" id="tn-form-name" placeholder="e.g. Admin Staging" value="${
+                editingAccountId ? escapeHtml(accounts.find((a) => a.id === editingAccountId)?.name || "") : ""
+              }" />
+            </div>
             <div class="tn-input-group">
               <label class="tn-input-label">Email / Username</label>
               <input type="text" class="tn-text-input" id="tn-form-email" placeholder="e.g. test@example.com" value="${
@@ -1490,6 +1549,11 @@
                     const maskedPassword = isVisible ? escapeHtml(acc.password) : "••••••••••••";
                     return `
               <div class="tn-card" data-account-id="${acc.id}">
+                ${
+                  acc.name
+                    ? `<div class="tn-card-name" title="${escapeHtml(acc.name)}">${escapeHtml(acc.name)}</div>`
+                    : ""
+                }
                 <!-- Email Row -->
                 <div class="tn-field-row">
                   <div class="tn-field-info">
@@ -1712,16 +1776,19 @@
     // ==========================================
     const addServerBtn = shadow.getElementById("tn-btn-add-server");
     const serverInput = shadow.getElementById("tn-server-input");
+    const serverNameInput = shadow.getElementById("tn-server-name-input");
 
     const handleAddServer = async () => {
       if (!serverInput) return;
       const code = serverInput.value.trim();
+      const name = serverNameInput ? serverNameInput.value.trim() : "";
       if (!code) {
         showToast("Enter server code", "error");
         return;
       }
       const newServer = {
         id: "srv_" + Date.now(),
+        name,
         code
       };
       await saveServers([...serverCodes, newServer]);
@@ -1772,7 +1839,7 @@
           const filtered = accounts.filter((acc) => {
             if (!searchQuery.trim()) return true;
             const q = searchQuery.toLowerCase();
-            return acc.email.toLowerCase().includes(q);
+            return (acc.name && acc.name.toLowerCase().includes(q)) || acc.email.toLowerCase().includes(q);
           });
           const container = shadow.querySelector(".tn-body");
           if (container) {
@@ -1812,6 +1879,7 @@
     const saveFormBtn = shadow.getElementById("tn-form-save");
     if (saveFormBtn) {
       saveFormBtn.addEventListener("click", async () => {
+        const name = shadow.getElementById("tn-form-name")?.value.trim() || "";
         const email = shadow.getElementById("tn-form-email").value.trim();
         const password = shadow.getElementById("tn-form-password").value.trim();
 
@@ -1823,7 +1891,7 @@
         if (editingAccountId) {
           const updated = accounts.map((a) => {
             if (a.id === editingAccountId) {
-              return { id: a.id, email, password };
+              return { id: a.id, name, email, password };
             }
             return a;
           });
@@ -1832,6 +1900,7 @@
         } else {
           const newAcc = {
             id: "acc_" + Date.now(),
+            name,
             email,
             password
           };
@@ -2022,6 +2091,7 @@
             if (Array.isArray(imported.accounts)) {
               const cleaned = imported.accounts.map((a) => ({
                 id: a.id || "acc_" + Math.random().toString(36).substring(2, 7),
+                name: a.name || "",
                 email: a.email || a.label || "",
                 password: a.password || ""
               }));

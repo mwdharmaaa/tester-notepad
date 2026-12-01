@@ -16,6 +16,7 @@
   const clockEl = document.getElementById("sp-clock");
   const btnClose = document.getElementById("sp-btn-close");
   const serverInput = document.getElementById("sp-server-input");
+  const serverNameInput = document.getElementById("sp-server-name-input");
   const btnAddServer = document.getElementById("sp-btn-add-server");
   const serverList = document.getElementById("sp-server-list");
   const serverCount = document.getElementById("sp-server-count");
@@ -28,6 +29,7 @@
   const accountForm = document.getElementById("sp-account-form");
   const formTitle = document.getElementById("sp-form-title");
   const formId = document.getElementById("sp-form-account-id");
+  const formName = document.getElementById("sp-form-name");
   const formEmail = document.getElementById("sp-form-email");
   const formPassword = document.getElementById("sp-form-password");
   const btnCancelAccount = document.getElementById("sp-btn-cancel-account");
@@ -328,10 +330,22 @@
       const item = document.createElement("div");
       item.className = "sp-server-item";
 
+      const info = document.createElement("div");
+      info.className = "sp-server-info";
+
+      if (srv.name) {
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "sp-server-name";
+        nameSpan.textContent = srv.name;
+        nameSpan.title = srv.name;
+        info.appendChild(nameSpan);
+      }
+
       const codeSpan = document.createElement("div");
       codeSpan.className = "sp-server-code";
       codeSpan.textContent = srv.code;
       codeSpan.title = srv.code;
+      info.appendChild(codeSpan);
 
       const actions = document.createElement("div");
       actions.className = "sp-server-item-actions";
@@ -352,7 +366,7 @@
 
       actions.appendChild(btnCopy);
       actions.appendChild(btnDel);
-      item.appendChild(codeSpan);
+      item.appendChild(info);
       item.appendChild(actions);
       serverList.appendChild(item);
     });
@@ -366,6 +380,7 @@
       if (!currentFilter) return true;
       const f = currentFilter.toLowerCase();
       return (
+        (acc.name && acc.name.toLowerCase().includes(f)) ||
         (acc.email && acc.email.toLowerCase().includes(f)) ||
         (acc.password && acc.password.toLowerCase().includes(f))
       );
@@ -384,6 +399,14 @@
     filtered.forEach((acc) => {
       const card = document.createElement("div");
       card.className = "sp-account-card";
+
+      if (acc.name) {
+        const nameEl = document.createElement("div");
+        nameEl.className = "sp-account-name";
+        nameEl.textContent = acc.name;
+        nameEl.title = acc.name;
+        card.appendChild(nameEl);
+      }
 
       // Email row
       const emailRow = document.createElement("div");
@@ -489,15 +512,17 @@
     accountForm.style.display = "flex";
     if (formTitle) formTitle.textContent = acc ? "EDIT CREDENTIAL" : "NEW CREDENTIAL";
     if (formId) formId.value = acc ? acc.id : "";
+    if (formName) formName.value = acc ? (acc.name || "") : "";
     if (formEmail) formEmail.value = acc ? acc.email : "";
     if (formPassword) formPassword.value = acc ? acc.password : "";
-    if (formEmail) formEmail.focus();
+    if (formName) formName.focus();
   }
 
   function closeForm() {
     if (!accountForm) return;
     accountForm.style.display = "none";
     if (formId) formId.value = "";
+    if (formName) formName.value = "";
     if (formEmail) formEmail.value = "";
     if (formPassword) formPassword.value = "";
   }
@@ -676,13 +701,16 @@
     // Add Server
     async function handleAddServer() {
       const code = serverInput?.value?.trim();
+      const name = serverNameInput?.value?.trim() || "";
       if (!code) return;
       const newSrv = {
         id: `srv_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+        name,
         code
       };
       serverCodes.push(newSrv);
       if (serverInput) serverInput.value = "";
+      if (serverNameInput) serverNameInput.value = "";
       await persistServers();
       showToast("SERVER ADDED");
     }
@@ -724,6 +752,7 @@
     if (btnSaveAccount) {
       btnSaveAccount.addEventListener("click", async () => {
         const id = formId?.value?.trim();
+        const name = formName?.value?.trim() || "";
         const email = formEmail?.value?.trim() || "";
         const password = formPassword?.value?.trim() || "";
 
@@ -734,12 +763,13 @@
 
         if (id) {
           // Edit existing
-          accounts = accounts.map((a) => (a.id === id ? { ...a, email, password } : a));
+          accounts = accounts.map((a) => (a.id === id ? { ...a, name, email, password } : a));
           showToast("CREDENTIAL UPDATED");
         } else {
           // Add new
           const newAcc = {
             id: `acc_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+            name,
             email,
             password
           };
