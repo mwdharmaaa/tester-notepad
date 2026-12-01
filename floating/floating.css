@@ -248,6 +248,29 @@ body {
   max-width: 250px;
 }
 
+.sp-server-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-server-info .sp-server-code {
+  max-width: 100%;
+}
+
+.sp-server-name {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #a1a1aa;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sp-server-item-actions {
   display: flex;
   gap: 4px;
@@ -463,6 +486,19 @@ body {
 
 .sp-account-card:hover {
   border-color: #3f3f46;
+}
+
+.sp-account-name {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #ffffff;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed #27272a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sp-account-row {

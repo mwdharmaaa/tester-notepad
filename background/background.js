@@ -4,6 +4,7 @@
 const DEFAULT_SERVERS = [
   {
     id: "srv_1",
+    name: "Staging API",
     code: "https://staging-api.tester.local:8443"
   }
 ];
@@ -11,16 +12,19 @@ const DEFAULT_SERVERS = [
 const DEFAULT_ACCOUNTS = [
   {
     id: "acc_1",
+    name: "Admin Staging",
     email: "admin@tester.local",
     password: "AdminPass2026!"
   },
   {
     id: "acc_2",
+    name: "User Testmail",
     email: "user@testmail.com",
     password: "UserPass@1234"
   },
   {
     id: "acc_3",
+    name: "QA Staging",
     email: "qa@staging.test",
     password: "QAPassword99!"
   }
@@ -56,6 +60,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   } else {
     const cleaned = data.accounts.map((a) => ({
       id: a.id,
+      name: a.name || "",
       email: a.email || a.label || "",
       password: a.password || ""
     }));
