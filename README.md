@@ -24,10 +24,12 @@
 
 3. **Top Priority Tier: Server Codes (Beda Kasta):**
    - Slot khusus di bagian **paling atas** untuk paste code server / endpoint / URL / host port.
+   - Field **Name / Label** opsional untuk menamai tiap server code.
    - Terpisah secara kasta & protokol dari Email & Password (selalu di atas, tidak akan pernah berada di bawah Email & Password).
    - Tombol **Copy** instan dan tombol **Del** untuk setiap server code yang disimpan.
 
 4. **Fast Copy Email & Password:**
+   - Field **Name / Label** opsional untuk menamai tiap kredensial (ditampilkan sebagai judul kartu).
    - Tombol **Copy** pada Email: Salin email ke clipboard dalam satu klik.
    - Tombol **Copy** pada Password: Salin password ke clipboard dalam satu klik.
    - Tombol **Show/Hide**: Menampilkan/menyembunyikan teks password.
